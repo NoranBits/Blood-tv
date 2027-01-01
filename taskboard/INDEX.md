@@ -14,6 +14,18 @@ Coordinator owner: `coordinator`
 - No master, CI, push, or extra-session action is part of this board.
 - Evidence labels are only `SOURCE_CONFIRMED`, `TESTED`, `OWNER_OBSERVED`, or `UNKNOWN`.
 
+## YouTube coordination rules
+
+- Active scope is YouTube-only.
+- `caption-bridge` owns YouTube origin gating, JavaScript injection, cue extraction, and the bridge contract/tests.
+- `sherpa-tts` owns native TTS lifecycle, queue, voice/volume `Config`, and `PlayerScreenView` integration through the bridge contract.
+- Neither agent may edit a file owned by the other.
+- Shared integration files (`AndroidJSInterface` and `PlayerScreenView`) are not allocated until the coordinator assigns one owner at a time.
+- Shared cue contract: immutable `CaptionCue(startMs,endMs,text)` plus generation/page/tab IDs for stale reset.
+- No general-browser bridge exposure, unrelated native-player behavior, or AIDL/translation claims are allowed before real AIDL source, signer, package, and model verification.
+- Interface mismatch or need for another owner's file requires stop-and-handoff to the coordinator.
+- Integration approval is required before cross-session edits or any live `exp` worktree change.
+
 ## Evidence intake
 
 | Evidence ID | Status | Summary |
@@ -35,6 +47,8 @@ Coordinator owner: `coordinator`
 | GRADLE-RESOLUTION-007 | `build-baseline` | distinct build-only branch | Network or cached Gradle plugin/dependency repository resolution | BLOCKED_TOOLCHAIN | Restore Kotlin DSL/plugin resolution, rerun `./gradlew :app:common:testDebugUnitTest` with JDK21.2, and record exact command/exit plus environment blocker. | Cloud baseline has JDK21.0.13.1, compileSdk37.1, and plugin resolution failure. JDK21.2 and SDK/emulator install are unperformed. | No SDK/emulator install without authorization; no source/edit/CI/push action. |
 | WEBVIEW-UNIT-008 | `player-translation` | distinct test-only branch | Successful common JVM baseline and available WebView desktop/fullscreen/caption unit tests | BLOCKED_DEPENDENCY | Run the smallest available WebView desktop/fullscreen/caption-focused unit tests; record exact command and exit. | No baseline pass or test selection evidence yet. | Wait for GRADLE-RESOLUTION-007; no source or device work. |
 | DEVICE-YOUTUBE-009 | `player-translation` | dedicated worktree/branch based on exp latest | User authorization plus device or emulator | BLOCKED_PERMISSION | Reproduce desktop playback, fullscreen entry/exit, and Hungarian caption menu selection against the same stable URL. | Runtime evidence is not available. | No work until authorization; no CI/PR/publish/push/merge/master-exp edits. |
+| CAPTION-BRIDGE-010 | `caption-bridge` | dedicated YouTube branch based on exp latest | Integration approval and YouTube runtime evidence | BLOCKED_PERMISSION | Implement only YouTube origin gating, cue extraction, bridge contract/tests, and stale reset IDs. | No runtime or implementation approval. | Do not edit `AndroidJSInterface` or `PlayerScreenView` until coordinator allocation. |
+| SHERPA-TTS-011 | `sherpa-tts` | dedicated YouTube branch based on exp latest | Caption contract approval and native TTS runtime evidence | BLOCKED_PERMISSION | Implement native TTS lifecycle, bounded queue, voice/volume Config, and consume `CaptionCue` only through the approved bridge. | No verified TTS runtime or contract implementation. | Do not edit `AndroidJSInterface` or `PlayerScreenView` until coordinator allocation. |
 | OFFLINE-AIDL-003 | `offline-translator` | distinct AIDL review/implementation branch | Sony ABI, installed package/signature, service bind, Hungarian model | BLOCKED_RUNTIME | Package and signer are exact; explicit bind works; fixed en→hu translates locally; queue cancellation and no-online/no-TTS requirements pass tests. | Source and release APK evidence verified; runtime/package/ABI evidence unknown. | Next proof is package/signature/ABI and explicit AIDL bind. |
 | BLOOD-PERF-004 | `blood-perf` | distinct benchmark-only branch | identical corpus, JDK/SDK environment, device or emulator | READY_REVIEW | Independent evidence inventory, Kotlin/JS baseline, p50/p95, peak RSS/PSS, APK delta and ABI matrix; no rewrite gate without measured benefit. | Existing adblock benchmark pattern is reusable, but no Android or 32-bit measurement exists. | Review exact revisions and keep all Blood candidates reference-only until a proof passes. |
 | BRAND-APK-005 | unassigned | distinct fork-branding branch | owner approval and verified implementation evidence | BLOCKED_PERMISSION | Locally signed distinct APK with original upstream notices and no TV Bro name, icon, package ID, or endorsement reuse. | No implementation or signing scope approved. | Do not package or publish without owner permission. |
@@ -50,6 +64,8 @@ Coordinator owner: `coordinator`
 | `gradle-resolution` | `taskboard/status/gradle-resolution.md` | Gradle plugin/dependency resolution and common JVM test only |
 | `webview-unit` | `taskboard/status/webview-unit.md` | WebView desktop/fullscreen/caption unit tests only |
 | `device-youtube` | `taskboard/status/device-youtube.md` | Authorized device/emulator validation only |
+| `caption-bridge` | `taskboard/status/caption-bridge.md` | YouTube origin gating, JS injection, cue extraction, bridge contract/tests |
+| `sherpa-tts` | `taskboard/status/sherpa-tts.md` | Native TTS lifecycle, queue, Config, and consumed CaptionCue contract |
 | `blood-perf` | `taskboard/status/blood-perf.md` | benchmark-only tests and explicitly approved benchmark assets |
 | `brand-apk` | `taskboard/status/brand-apk.md` | no code scope until owner approval |
 
