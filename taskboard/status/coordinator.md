@@ -19,6 +19,7 @@
   - Cloud JDK 21.0.13.1 was executable; compileSdk 37.1 was configured.
   - No Android SDK, Studio SDK environment, emulator, or sdkmanager was available.
   - `:app:common:testDebugUnitTest` stopped before compilation because `org.gradle.kotlin.kotlin-dsl:6.7.13` could not resolve from Gradle Central Plugin Repository; no repository files changed.
+  - A cache-refresh retry confirms DNS resolution and HTTP 200 for the plugin marker POM, but Gradle Central Plugin Repository still does not find `org.gradle.kotlin.kotlin-dsl:6.7.13`; worktree unchanged.
 - Handoff:
   - Board structure is ready.
   - Player/translation agent is blocked by runtime targets.

@@ -11,5 +11,9 @@
   - Record exact environment, command, exit, and blocker.
 - Evidence:
   - Existing cloud baseline used JDK21.0.13.1 and failed before compilation.
+  - DNS for Gradle/plugin endpoints now resolves.
+  - Direct HTTP 200 received from the Kotlin DSL plugin marker POM.
+  - Cache-refresh retry of `./gradlew --no-daemon --refresh-dependencies :app:common:testDebugUnitTest` still failed before compilation because plugin `org.gradle.kotlin.kotlin-dsl:6.7.13` was not found by Gradle Central Plugin Repository.
+  - Worktree remained unchanged.
 - Handoff:
   - No SDK/emulator install, source edit, CI, push, or publish without authorization.
