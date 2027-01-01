@@ -11,5 +11,6 @@
   - Hungarian caption menu selection works or exact blocker is recorded.
 - Evidence:
   - No runtime authorization or target is available.
+  - Cloud/Linux has no Windows Android SDK mount or emulator path.
 - Handoff:
   - No public push, CI, PR, publish, merge, master edit, or exp edit.
