@@ -1,0 +1,22 @@
+# Player/translation status
+
+- Task ID: `PLAYER-YOUTUBE-001`
+- Owner: `player-translation`
+- Branch: `taskboard/player-translation`
+- Dependency: Device, emulator, or Android TV image
+- Status: BLOCKED_RUNTIME
+- Acceptance criteria:
+  - Same YouTube desktop watch URL loads in desktop browser, mobile UI, and Android TV/System WebView.
+  - Normal playback and fullscreen work.
+  - D-pad/remote reaches the native gear, caption, translation, and available audio-track controls.
+  - Hungarian Auto-translate is verified or a precise blocker is recorded.
+  - Original YouTube player and supported controls remain intact.
+  - No hidden API, stream extraction, or DRM bypass.
+- Evidence:
+  - Source review found TV tablet default, desktop/tablet UAs, WebView custom fullscreen callbacks, and D-pad media handling.
+  - No Android device or AVD currently attached.
+  - Windows SDK assets are known, but no Android TV system image is installed.
+- Handoff:
+  - Runtime test not started; no code changes.
+  - Record observed desktop/mobile/WebView results separately from hypotheses.
+  - If built-in translation is unavailable, document the smallest offline-caption fallback only.
