@@ -55,6 +55,15 @@ Stop condition: a runtime, package, or toolchain dependency is missing; no build
 - Finding: no task currently has coordinator approval for code, APK, package install, CI, push, or integration.
 - Handoff: keep the board at task reconciliation/review. Reconcile task IDs and add real owner/branch assignments before any implementation session.
 
+## YouTube direction reconciliation
+
+- Direction received: YouTube direct launch/navigation allowlist.
+- WebView remains the only approved engine path; Gecko work requires explicit approval.
+- One shared TTS lifecycle and sentence/cue cancellation are required.
+- Caption observation is limited to a narrow YouTube container.
+- No general browser chrome/feature expansion or broad UI/player/audio removal.
+- Runtime timing remains UNVERIFIED until engine/device reproduction.
+
 ## YouTube workstream review
 
 - New cloud task: restore Gradle plugin/dependency resolution and rerun the common JVM test with JDK21.2.

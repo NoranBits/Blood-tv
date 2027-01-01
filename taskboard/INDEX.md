@@ -26,6 +26,16 @@ Coordinator owner: `coordinator`
 - Interface mismatch or need for another owner's file requires stop-and-handoff to the coordinator.
 - Integration approval is required before cross-session edits or any live `exp` worktree change.
 
+## YouTube-only product direction
+
+- Prioritize direct YouTube launch and navigation allowlisting.
+- Preserve the existing WebView architecture; Gecko changes require explicit approval.
+- Use one shared TTS lifecycle with sentence/cue cancellation.
+- Observe only a narrow YouTube caption container; do not broaden to general browser chrome.
+- Runtime timing is `UNVERIFIED` until engine/device reproduction.
+- No broad UI/browser removal or player/audio change is approved.
+- Implementation and live-`exp` integration remain blocked until ownership and acceptance evidence are assigned.
+
 ## Evidence intake
 
 | Evidence ID | Status | Summary |
