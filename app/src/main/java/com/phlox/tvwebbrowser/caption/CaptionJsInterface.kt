@@ -1,6 +1,8 @@
 package com.phlox.tvwebbrowser.caption
 
 import android.webkit.JavascriptInterface
+import android.os.Handler
+import android.os.Looper
 
 /** Native owner of the YouTube visible-caption and TTS bridge. */
 class CaptionJsInterface(
@@ -28,6 +30,12 @@ class CaptionJsInterface(
     // while resets may also be invoked from the main thread.
     @Volatile private var lastRawText: String? = null
     @Volatile private var lastCueText: String? = null
+    @Volatile private var pendingCueText: String? = null
+    @Volatile private var pendingCueGeneration: Long = -1
+    @Volatile private var pendingCuePositionMs: Long = 0
+    @Volatile private var pendingCueUrl: String? = null
+    private val cueHandler = Handler(Looper.getMainLooper())
+    private var pendingCueRunnable: Runnable? = null
     @Volatile private var generation: Long = 0
     val currentGeneration: Long get() = generation
     @Volatile private var statusSnapshot =
@@ -58,6 +66,7 @@ class CaptionJsInterface(
             verifiedUrl = null
             lastRawText = null
             lastCueText = null
+            cancelPendingCue()
             host.resetForSeek(0)
         }
         statusSnapshot = CaptionStatusSnapshot(status, detail, navigationGeneration)
@@ -69,6 +78,15 @@ class CaptionJsInterface(
         return "${snapshot.status}|${snapshot.detail}|${snapshot.navigationGeneration}"
     }
 
+    private fun cancelPendingCue() {
+        pendingCueRunnable?.let(cueHandler::removeCallbacks)
+        pendingCueRunnable = null
+        pendingCueText = null
+        pendingCueGeneration = -1
+        pendingCuePositionMs = 0
+        pendingCueUrl = null
+    }
+
     @JavascriptInterface
     fun reportVisibleCaption(text: String, positionSeconds: Double, playing: Boolean, navigationGeneration: Long) {
         if (navigationGeneration != generation) return
@@ -77,12 +95,14 @@ class CaptionJsInterface(
             host.resetForSeek(0)
             lastRawText = null
             lastCueText = null
+            cancelPendingCue()
             return
         }
         if (!playing) {
             host.pause()
             lastRawText = null
             lastCueText = null
+            cancelPendingCue()
             return
         }
         if (statusSnapshot.status != "hu_verified" || statusSnapshot.navigationGeneration != generation) return
@@ -97,9 +117,31 @@ class CaptionJsInterface(
             .trim()
             .take(240)
         if (normalized.isEmpty() || normalized == lastCueText) return
-        lastCueText = normalized
         val positionMs = (positionSeconds * 1000).toLong().coerceAtLeast(0)
-        host.setCaptionCues(listOf(CaptionCue(positionMs, positionMs + 1500, normalized, navigationGeneration)))
+        if (normalized == pendingCueText) return
+
+        pendingCueRunnable?.let(cueHandler::removeCallbacks)
+        pendingCueText = normalized
+        pendingCueGeneration = navigationGeneration
+        pendingCuePositionMs = positionMs
+        pendingCueUrl = url
+        val runnable = Runnable {
+            if (pendingCueText != normalized ||
+                pendingCueGeneration != navigationGeneration ||
+                pendingCueUrl != currentUrl()) return@Runnable
+            if (statusSnapshot.status != "hu_verified" ||
+                statusSnapshot.navigationGeneration != generation) return@Runnable
+            pendingCueRunnable = null
+            pendingCueText = null
+            pendingCueGeneration = -1
+            pendingCueUrl = null
+            lastCueText = normalized
+            host.setCaptionCues(listOf(
+                CaptionCue(pendingCuePositionMs, pendingCuePositionMs + 1500, normalized, navigationGeneration)
+            ))
+        }
+        pendingCueRunnable = runnable
+        cueHandler.postDelayed(runnable, 650)
     }
 
     @JavascriptInterface
@@ -107,6 +149,7 @@ class CaptionJsInterface(
         if (navigationGeneration != generation) return
         lastRawText = null
         lastCueText = null
+        cancelPendingCue()
         host.resetForSeek(0)
     }
 
@@ -114,6 +157,7 @@ class CaptionJsInterface(
     fun resetVisibleCaptions() {
         lastRawText = null
         lastCueText = null
+        cancelPendingCue()
         host.resetForSeek(0)
     }
 
@@ -124,6 +168,7 @@ class CaptionJsInterface(
         if (!CaptionOrigins.isYouTube(url)) return
         lastRawText = null
         lastCueText = null
+        cancelPendingCue()
         host.resetForSeek((positionSeconds * 1000).toLong().coerceAtLeast(0))
     }
 
@@ -134,6 +179,7 @@ class CaptionJsInterface(
         statusSnapshot = CaptionStatusSnapshot("unknown", "Waiting for YouTube captions", generation)
         lastRawText = null
         lastCueText = null
+        cancelPendingCue()
         host.resetForSeek(0)
     }
 
@@ -144,6 +190,7 @@ class CaptionJsInterface(
         statusSnapshot = CaptionStatusSnapshot("unknown", "Waiting for YouTube captions", generation)
         lastRawText = null
         lastCueText = null
+        cancelPendingCue()
         host.resetForSeek(0)
     }
 }

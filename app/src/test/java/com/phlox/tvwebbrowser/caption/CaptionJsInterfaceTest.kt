@@ -4,8 +4,11 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import android.os.Looper
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import java.util.concurrent.TimeUnit
 
 @RunWith(RobolectricTestRunner::class)
 class CaptionJsInterfaceTest {
@@ -35,6 +38,7 @@ class CaptionJsInterfaceTest {
         bridge.navigationStarted(7)
         bridge.reportCaptionStatus("hu_verified", "Hungarian (hu)", 7)
         bridge.reportVisibleCaption("  Üdvözöllek <b>a világban</b>  ", 12.25, true, 7)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(651, TimeUnit.MILLISECONDS)
 
         assertEquals("hu_verified|Hungarian (hu)|7", bridge.captionStatus())
         assertEquals(1, host.cues.size)
@@ -55,6 +59,7 @@ class CaptionJsInterfaceTest {
         assertTrue(host.cues.isEmpty())
         bridge.reportCaptionStatus("hu_verified", "Hungarian", 3)
         bridge.reportVisibleCaption("Magyar felirat", 5.0, true, 3)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(651, TimeUnit.MILLISECONDS)
         bridge.reportVisibleCaption("Magyar felirat", 5.2, true, 3)
         bridge.reportVisibleCaption("Régi felirat", 9.0, true, 2)
 
@@ -98,6 +103,7 @@ class CaptionJsInterfaceTest {
         bridge.reportCaptionStatus("selecting", "Selecting Hungarian translation", 21)
         bridge.reportCaptionStatus("translation_unavailable", "Hungarian selection unconfirmed", 21)
         bridge.reportVisibleCaption("Magyar felirat", 8.0, true, 21)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(651, TimeUnit.MILLISECONDS)
 
         assertEquals("hu_verified|Hungarian (hu), selected in menu|21", bridge.captionStatus())
         assertEquals(1, host.cues.size)
@@ -115,6 +121,21 @@ class CaptionJsInterfaceTest {
 
         assertEquals("unverified|Track changed|22", bridge.captionStatus())
         assertTrue(host.cues.isEmpty())
+    }
+
+    @Test
+    fun onlyStableCompleteCaptionIsDelivered() {
+        val host = RecordingHost()
+        val bridge = CaptionJsInterface(host) { "https://www.youtube.com/watch?v=fixture" }
+
+        bridge.navigationStarted(23)
+        bridge.reportCaptionStatus("hu_verified", "Hungarian", 23)
+        bridge.reportVisibleCaption("Magyar", 10.0, true, 23)
+        bridge.reportVisibleCaption("Magyar felirat folyamatosan", 10.2, true, 23)
+        Shadows.shadowOf(Looper.getMainLooper()).idleFor(651, TimeUnit.MILLISECONDS)
+
+        assertEquals(1, host.cues.size)
+        assertEquals("Magyar felirat folyamatosan", host.cues.single().text)
     }
 
     @Test
@@ -137,7 +158,7 @@ class CaptionJsInterfaceTest {
         assertTrue(source.contains("if (interrupted)"))
         assertTrue(source.contains("mainHandler.post(::speakNext)"))
         assertTrue(source.contains("CaptionProcessor.deduplicate(cues).lastOrNull()"))
-        assertTrue(source.contains("TextToSpeech.QUEUE_FLUSH"))
-        assertTrue(source.contains("TextToSpeech.QUEUE_ADD"))
+        assertTrue(source.contains("queue.clear()"))
+        assertTrue(source.contains("queue.addLast(Utterance(chunk"))
     }
 }

@@ -122,30 +122,29 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                     if (traceSpeech()) {
                         Log.d(TAG, "utterance done id=$utteranceId total=${SystemClock.elapsedRealtime() - started}ms dropped=${droppedCount.get()}")
                     }
-                    val finalDone = synchronized(queue) {
-                        if (utteranceId == finalUtteranceId) {
-                            finalUtteranceId = null
-                            speaking = false
-                            activeText = null
-                            true
-                        } else {
-                            false
-                        }
+                    val hasMore = synchronized(queue) {
+                        speaking = false
+                        activeText = null
+                        finalUtteranceId = null
+                        queue.isNotEmpty()
                     }
-                    if (finalDone) restoreMusicVolume()
+                    if (hasMore) mainHandler.post(::speakNext) else restoreMusicVolume()
                 }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
                     utteranceId?.let { utteranceSpeakStartMs.remove(it) }
                     if (traceSpeech()) Log.d(TAG, "utterance stop id=$utteranceId interrupted=$interrupted")
-                    synchronized(queue) {
+                    val hasMore = synchronized(queue) {
                         speaking = false
                         activeText = null
                         if (interrupted) {
                             queue.clear()
                             finalUtteranceId = null
+                            false
+                        } else {
+                            queue.isNotEmpty()
                         }
                     }
-                    if (interrupted) restoreMusicVolume()
+                    if (hasMore) mainHandler.post(::speakNext) else restoreMusicVolume()
                 }
                 override fun onError(utteranceId: String?) {
                     utteranceId?.let { utteranceSpeakStartMs.remove(it) } ?: return
@@ -209,46 +208,19 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
         val chunks = CaptionProcessor.splitForSpeech(text).take(MAX_QUEUE)
         if (chunks.isEmpty()) return
 
-        synchronized(queue) {
+        val now = SystemClock.elapsedRealtime()
+        val shouldStart = synchronized(queue) {
+            val currentGeneration = generation
             queue.clear()
-            activeText = null
-            speaking = false
-            finalUtteranceId = null
-        }
-        engine?.stop()
-
-        val ids = chunks.map {
-            "tvbro-caption-${++utterance}"
-        }
-        finalUtteranceId = ids.lastOrNull()
-        synchronized(queue) {
-            speaking = true
-            activeText = chunks.first()
-            for (id in ids) utteranceSpeakStartMs[id] = SystemClock.elapsedRealtime()
-        }
-        var failure = false
-        chunks.forEachIndexed { index, chunk ->
-            val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
-            val mode = if (index == 0) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-            val result = runCatching { engine?.speak(chunk, mode, params, ids[index]) }.getOrNull()
-            if (traceSpeech() || result != TextToSpeech.SUCCESS) {
-                Log.d(TAG, "direct cue speak id=${ids[index]} result=$result len=${chunk.length}")
+            for (chunk in chunks) {
+                if (chunk == activeText) continue
+                if (queue.none { it.text == chunk && it.generation == currentGeneration }) {
+                    queue.addLast(Utterance(chunk, currentGeneration, now))
+                }
             }
-            if (result != TextToSpeech.SUCCESS) {
-                failure = true
-            }
+            !speaking && queue.isNotEmpty()
         }
-        if (failure) {
-            ready = false
-            voiceUnavailable = true
-            synchronized(queue) {
-                utteranceSpeakStartMs.clear()
-                finalUtteranceId = null
-                activeText = null
-                speaking = false
-            }
-            restoreMusicVolume()
-        }
+        if (shouldStart) mainHandler.post(::speakNext)
     }
 
     override fun resetForSeek(positionMs: Long) {
