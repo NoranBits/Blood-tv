@@ -24,6 +24,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
         const val ENGINE_PACKAGE = "com.k2fsa.sherpa.onnx.tts.engine"
         const val LOCALE = "hu-HU"
         private const val MAX_QUEUE = 4
+        private const val MIN_MIX_MS = 800L
         // Precompiled regex avoids per-caption allocation on the synthesis path.
         private val SPACE_REGEX = Regex("""\s+""")
 
@@ -45,6 +46,8 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile var onOriginalMix: ((Int?) -> Unit)? = null
     @Volatile private var mixing = false
+    @Volatile private var restoreScheduled = false
+    private var mixingStartedAtMs = 0L
     private var originalPercent = 75
 
     private val engineAvailable = appContext.packageManager?.let {
@@ -112,8 +115,12 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                     val started = utteranceId?.let { utteranceSpeakStartMs[it] } ?: return
                     mainHandler.post {
                         if (utteranceSpeakStartMs.containsKey(utteranceId)) {
-                            mixing = true
-                            onOriginalMix?.invoke(originalPercent)
+                            if (!mixing) {
+                                mixing = true
+                                restoreScheduled = false
+                                mixingStartedAtMs = SystemClock.elapsedRealtime()
+                                onOriginalMix?.invoke(originalPercent)
+                            }
                         }
                     }
                     if (traceSpeech()) Log.d(TAG, "onStart id=$utteranceId latency=${SystemClock.elapsedRealtime() - started}ms")
@@ -301,7 +308,19 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
 
     private fun restoreMusicVolume() {
         mainHandler.post {
-            if (mixing && !speaking) {
+            if (!mixing || restoreScheduled) return@post
+            val elapsed = SystemClock.elapsedRealtime() - mixingStartedAtMs
+            val remaining = MIN_MIX_MS - elapsed
+            if (remaining > 0) {
+                restoreScheduled = true
+                mainHandler.postDelayed({
+                    restoreScheduled = false
+                    if (mixing && !speaking) {
+                        mixing = false
+                        onOriginalMix?.invoke(null)
+                    }
+                }, remaining)
+            } else if (!speaking) {
                 mixing = false
                 onOriginalMix?.invoke(null)
             }
@@ -310,10 +329,10 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
 
     private fun applyAdaptiveSpeechRate(backlog: Int) {
         val rate = when {
-            backlog >= 30 -> 1.70f
-            backlog >= 15 -> 1.55f
-            backlog >= 8 -> 1.35f
-            else -> 1.15f
+            backlog >= 30 -> 2.00f
+            backlog >= 15 -> 1.80f
+            backlog >= 8 -> 1.55f
+            else -> 1.10f
         }
         engine?.setSpeechRate(rate)
     }
