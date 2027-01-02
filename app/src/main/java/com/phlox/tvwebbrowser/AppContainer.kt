@@ -6,6 +6,7 @@ import com.phlox.tvwebbrowser.browser.AppVisitedLinks
 import com.phlox.tvwebbrowser.browser.TabFilesStore
 import com.phlox.tvwebbrowser.browser.adblock.AdBlockService
 import com.phlox.tvwebbrowser.browser.sitefilter.SiteFilterService
+import com.phlox.tvwebbrowser.caption.OfflineCaptionTts
 import com.phlox.tvwebbrowser.data.DataRepositories
 import com.phlox.tvwebbrowser.service.downloads.DownloadServiceClient
 import com.phlox.tvwebbrowser.singleton.AppDatabase
@@ -29,6 +30,9 @@ class AppContainer(context: Context) {
 
     /** For work that must not be cancelled when an activity or a model is destroyed */
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /** Application-lifetime warm native TTS owner for YouTube caption dubbing. */
+    val captionTts = OfflineCaptionTts(appContext)
 
     /** Tabs database and files writes */
     val tabWrites = SerialWriteQueue(appScope)

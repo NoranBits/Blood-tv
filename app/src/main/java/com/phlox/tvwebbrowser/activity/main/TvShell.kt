@@ -77,6 +77,7 @@ import com.phlox.tvwebbrowser.webengine.PageVideosSupport
 import com.phlox.tvwebbrowser.webengine.MediaCommand
 import com.phlox.tvwebbrowser.activity.main.view.PlayerScreenView
 import com.phlox.tvwebbrowser.activity.main.view.PlayerPanelView
+import com.phlox.tvwebbrowser.activity.main.view.TvYouTubeControlsView
 import com.phlox.tvwebbrowser.player.PictureInPicturePlayback
 import com.phlox.tvwebbrowser.webengine.DownloadRequest
 import com.phlox.tvwebbrowser.webengine.pageVideosSupport
@@ -93,6 +94,7 @@ import com.phlox.tvwebbrowser.widgets.cursor.CursorDrawerDelegate
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import com.phlox.tvwebbrowser.caption.OfflineCaptionTts
 
 /**
  * The TV look: the bar above the page (its row of buttons and the address, and the tabs; opened and
@@ -444,6 +446,154 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
     /** The engine of the shown tab, if it has one yet (back from the picture-in-picture window to a new activity) */
     private val currentEngine get() = controller.currentTab.value?.takeIf { it.isWebEngineCreated }?.webEngine
 
+    private var searchRequest = 0
+    private var searchUrl: String? = null
+    private val searchBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            isEnabled = false
+            searchRequest++
+            searchUrl = null
+            currentEngine?.evaluateJavascript("if (typeof window.tvBroCloseSearch === 'function') window.tvBroCloseSearch()")
+            currentEngine?.getView()?.requestFocus()
+        }
+    }
+
+    private fun focusYouTubeSearch(web: android.webkit.WebView, request: Int, attempt: Int = 0) {
+        if (request != searchRequest || currentEngine?.getView() !== web || !web.isAttachedToWindow) return
+        if (!fullscreen) web.requestFocus()
+        val script = """
+            (function() {
+                if (location.protocol !== 'https:' || !/(^|\.)youtube\.com$/i.test(location.hostname)) return false;
+                const visible = el => el.getClientRects().length && getComputedStyle(el).visibility !== 'hidden';
+                const field = Array.from(document.querySelectorAll(
+                    'input[name="search_query"], input#search, ytm-searchbox input, input.searchbox-input, input[type="search"]'
+                )).find(visible);
+                if (!field) {
+                    if ($attempt === 0) {
+                        const open = Array.from(document.querySelectorAll(
+                            'ytm-mobile-topbar-renderer .icon-button[aria-label*="Search" i], ' +
+                            'ytm-mobile-topbar-renderer button[aria-label*="Search" i], ytm-mobile-topbar-renderer button[aria-label*="Keres" i], ' +
+                            '#masthead #search-button, .mobile-topbar-header .search-icon, ytm-mobile-topbar-renderer button.search-button'
+                        )).find(visible);
+                        if (open) open.click();
+                    }
+                    return false;
+                }
+                const previous = document.activeElement;
+                field.focus();
+                if (document.activeElement !== field) return false;
+                field.select();
+                const outline = field.style.outline;
+                field.style.outline = '3px solid #60caff';
+                field.addEventListener('blur', () => { field.style.outline = outline; }, {once:true});
+                window.tvBroCloseSearch = function() {
+                    field.blur();
+                    const back = document.querySelector('ytm-searchbox .back-button, .searchbox-back-button, ytm-searchbox button[aria-label="Back"], ytm-searchbox button[aria-label="Vissza"]');
+                    if (back && visible(back)) back.click();
+                    if (previous && previous !== field && previous.isConnected) previous.focus();
+                    delete window.tvBroCloseSearch;
+                };
+                return true;
+            })()
+        """.trimIndent()
+        web.evaluateJavascript(script) { result ->
+            if (request != searchRequest || currentEngine?.getView() !== web) return@evaluateJavascript
+            if (result == "true") {
+                val keyboard = activity.getSystemService(android.content.Context.INPUT_METHOD_SERVICE)
+                    as android.view.inputmethod.InputMethodManager
+                keyboard.showSoftInput(web, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+            } else if (attempt < 8) {
+                web.postDelayed({ focusYouTubeSearch(web, request, attempt + 1) }, 180L)
+            } else {
+                searchBack.isEnabled = false
+                searchUrl = null
+                showControls()
+            }
+        }
+    }
+
+    private val youtubeControlsCallback = object : TvYouTubeControlsView.Callback {
+        override fun openYouTube() = host.navigate("https://www.youtube.com/")
+
+        override fun openYouTubeSearch() {
+            val web = currentEngine?.getView() as? android.webkit.WebView ?: return
+            val request = ++searchRequest
+            searchUrl = controller.currentTabState.value.url
+            searchBack.isEnabled = true
+            if (fullscreen) currentEngine?.hideFullscreenView()
+            web.post { focusYouTubeSearch(web, request) }
+        }
+
+        override fun togglePlayback() {
+            val engine = currentEngine
+            if (engine != null) engine.togglePlayback()
+        }
+
+        override fun toggleFullscreen() {
+            currentEngine?.evaluateJavascript(
+                "(function(){var b=document.querySelector('button.ytp-fullscreen-button');" +
+                    "if(b){b.click();}else if(document.documentElement.requestFullscreen){document.documentElement.requestFullscreen();}})();"
+            )
+        }
+
+        override fun refresh() {
+            currentEngine?.reload()
+        }
+
+        override fun dubbingEnabled(): Boolean =
+            TVBro.container.captionTts.available &&
+                AppContext.provideConfig().captionTtsEnabled
+
+        override fun setDubbingEnabled(enabled: Boolean) {
+            AppContext.provideConfig().captionTtsEnabled = enabled
+            TVBro.container.captionTts.setEnabled(enabled)
+            vb.vYouTubeControls.renderStatus()
+        }
+
+        override fun dubbingStatus(): String {
+            val page = currentEngine?.getView() as? com.phlox.tvwebbrowser.webengine.webview.WebViewEx
+            when (page?.captionTranslationStatus) {
+                "translation_unavailable" -> return "HU translation unavailable"
+                "selecting" -> return "Selecting Hungarian"
+                "unverified" -> return "Hungarian unconfirmed"
+            }
+            val tts = TVBro.container.captionTts
+            val enabled = AppContext.provideConfig().captionTtsEnabled
+            return when (tts.status) {
+                OfflineCaptionTts.Status.READY -> if (enabled) "Dubbing: Ready - Anna" else "Dubbing: Off"
+                OfflineCaptionTts.Status.DISABLED -> "Dubbing: Off"
+                OfflineCaptionTts.Status.INITIALIZING -> "Dubbing: Starting"
+                OfflineCaptionTts.Status.UNAVAILABLE -> "Dubbing: Unavailable"
+                OfflineCaptionTts.Status.VOICE_UNAVAILABLE -> "Dubbing: Voice unavailable"
+            }
+        }
+
+        override fun setAnnaVoice() {
+            AppContext.provideConfig().captionTtsVoice = "anna"
+            TVBro.container.captionTts.setVoicePreference("anna")
+            vb.vYouTubeControls.renderStatus()
+        }
+
+        override fun originalVolume(delta: Int) {
+            val config = AppContext.provideConfig()
+            config.captionOriginalVolume = (config.captionOriginalVolume + delta).coerceIn(0, 100)
+            TVBro.container.captionTts.setOriginalPercent(config.captionOriginalVolume)
+            vb.vYouTubeControls.renderVolumes()
+        }
+
+        override fun originalVolume(): Int = AppContext.provideConfig().captionOriginalVolume
+
+        override fun setDubbingVolume(delta: Int) {
+            val config = AppContext.provideConfig()
+            val next = (config.captionTtsVolume + delta).coerceIn(0, 100)
+            config.captionTtsVolume = next
+            TVBro.container.captionTts.setVolume(next)
+            vb.vYouTubeControls.renderVolumes()
+        }
+
+        override fun dubbingVolume(): Int = AppContext.provideConfig().captionTtsVolume
+    }
+
     /**
      * Plays the [video] in the built-in player from [startPosition] seconds: the bar closes and the page pauses its
      * media (the player plays it instead). A page in fullscreen stays so under the player: [pageMedia] (the video the
@@ -452,6 +602,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
      * the video shows ([PlayerScreenView.Callback.onFirstFrame]).
      */
     private fun openBuiltInPlayer(video: PageVideo, startPosition: Double, pageMedia: Boolean, auto: Boolean = false) {
+        hideControls(false)
         //the player fetches the video itself: not of a site the site filter blocks
         val filter = WebEngineFactory.siteFilter
         if (filter != null && filter.active && filter.check(Uri.parse(video.url), false,
@@ -659,7 +810,12 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
     }
 
     /** The buttons of the bar and the rows of its ⋮ menu as the user placed them */
-    private fun barLayout() = BarLayout.decode(AppContext.provideConfig().barLayout)
+    private fun barLayout() = BarLayout(
+        closeButton = false,
+        start = listOf(BrowserAction.NAVIGATE_BACK, BrowserAction.REFRESH_PAGE),
+        end = emptyList(),
+        menu = emptyList(),
+    ).normalized()
 
     /** The groups of the bar of the [barLayout], of the actions the profile and the device have */
     private fun applyBarLayout() =
@@ -781,6 +937,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
 
     override fun onFullscreenChanged(fullscreen: Boolean) {
         this.fullscreen = fullscreen
+        hideControls(false)
         if (fullscreen) findInPage.close()
         //the player that covered the page closed with Back or went elsewhere: the page left fullscreen
         if (!fullscreen && !vb.vPlayerScreen.isOpen) videoMode.suspended = false
@@ -995,8 +1152,47 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         override fun handleOnBackPressed() = vb.vVideoChoice.back()
     }
 
+    private var previousControlFocus: View? = null
+    private val controlsBack = object : OnBackPressedCallback(false) {
+        override fun handleOnBackPressed() {
+            if (!vb.vYouTubeControls.closeAudio()) hideControls()
+        }
+    }
+
+    private fun showControls() {
+        if (controlsBack.isEnabled || isPageUnderOverlay() ||
+            activity.currentFocus?.onCheckIsTextEditor() == true || currentEngine == null) return
+        previousControlFocus = activity.currentFocus
+        controlsBack.isEnabled = true
+        vb.vYouTubeControls.openBar()
+    }
+
+    private fun hideControls(restore: Boolean = true) {
+        if (!controlsBack.isEnabled) return
+        controlsBack.isEnabled = false
+        vb.vYouTubeControls.isVisible = false
+        val previous = previousControlFocus
+        previousControlFocus = null
+        if (restore && previous?.takeIf { it.isShown && it.isAttachedToWindow }?.requestFocus() != true && !fullscreen) {
+            currentEngine?.getView()?.requestFocus()
+        }
+    }
+
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (vb.vPlayerScreen.dispatchPlayerKey(event)) return true
+        if (controlsBack.isEnabled) {
+            if (vb.vYouTubeControls.handleRemote(event)) return true
+        } else if (!isPageUnderOverlay() && activity.currentFocus?.onCheckIsTextEditor() != true && currentEngine != null) {
+            if (event.keyCode == KeyEvent.KEYCODE_MENU) {
+                if (event.action == KeyEvent.ACTION_UP && !event.isCanceled) showControls()
+                return true
+            }
+            // Let the page receive the matching key-up before moving focus.
+            if (event.keyCode == KeyEvent.KEYCODE_DPAD_UP && event.action == KeyEvent.ACTION_UP &&
+                !event.isCanceled && event.eventTime - event.downTime >= android.view.ViewConfiguration.getLongPressTimeout()) {
+                vb.rlRoot.post { if (vb.rlRoot.hasWindowFocus()) showControls() }
+            }
+        }
         //the Menu key (where it reaches the app) does what Down does in the video mode
         if (event.keyCode == KeyEvent.KEYCODE_MENU && videoMode.isActive && playerChoice.down != PlayerChoice.Down.CURSOR) {
             if (event.action == KeyEvent.ACTION_UP) downInVideoMode()
@@ -1261,11 +1457,15 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         vb.ivMiniatures.visibility = View.INVISIBLE
         vb.rlActionBar.visibility = View.INVISIBLE
         vb.progressBar.visibility = View.GONE
+        vb.vTabs.visibility = View.GONE
+        vb.vActionBar.hideUnusedBrowserControls()
 
         vb.vTabs.listener = tabsListener
 
         vb.vActionBar.callback = this
         vb.vActionBar.setSuggestions(addressSuggestions, vb.vAddressSuggestions)
+        vb.vYouTubeControls.callback = youtubeControlsCallback
+        vb.vYouTubeControls.dismissBar = { hideControls() }
         vb.vAddressSuggestions.onHighlightChanged = { addressSuggestionsBackCallback.isEnabled = it >= 0 }
         vb.vFindBar.callback = findBarCallback
         vb.vSitePanel.callback = sitePanelCallback
@@ -1308,6 +1508,9 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         activity.lifecycle.addObserver(object : DefaultLifecycleObserver {
             //the screen stayed open while the activity was stopped
             override fun onStart(owner: LifecycleOwner) {
+                TVBro.container.captionTts.onOriginalMix = { percent ->
+                    currentEngine?.evaluateJavascript("window.TVBroCaptions && window.TVBroCaptions.mixOriginal($percent)")
+                }
                 if (vb.vSendScreen.isOpen) sendSession.open()
             }
             override fun onPause(owner: LifecycleOwner) {
@@ -1318,7 +1521,13 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
                 vb.vPlayerScreen.onResume()
                 updatePageCovered()
             }
-            override fun onStop(owner: LifecycleOwner) = sendSession.close()
+            override fun onStop(owner: LifecycleOwner) {
+                val tts = TVBro.container.captionTts
+                tts.stop()
+                tts.onOriginalMix?.invoke(null)
+                tts.onOriginalMix = null
+                sendSession.close()
+            }
             override fun onDestroy(owner: LifecycleOwner) {
                 sendSession.close(abort = true)
                 vb.vPlayerScreen.close()
@@ -1394,6 +1603,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
     }
 
     override fun showPage() {
+        hideControls(false)
         //the player and the choice of a stream cover it too; the page they covered keeps its video paused
         vb.vPlayerScreen.close(PlayerScreenView.Exit.PAGE)
         if (vb.vVideoChoice.isOpen) {
@@ -1428,6 +1638,11 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         vb.vSitePanel.render(state)
 
         val tabChanged = state.tabIdentity != renderedTabIdentity
+        if (searchBack.isEnabled && (tabChanged || state.url != searchUrl)) {
+            searchRequest++
+            searchUrl = null
+            searchBack.isEnabled = false
+        }
         renderedTabIdentity = state.tabIdentity
         //once per page: the tab and its address without the fragment
         val page = if (state.hasTab && state.url.isNotEmpty()) "${state.tabIdentity}|${state.url.substringBefore('#')}" else null
@@ -1558,9 +1773,15 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         }
     }
 
-    /** Lowest priority: Back on the remote opens and closes the bar */
+    /** Close the browser menu first, then follow page history. */
     private val menuBackCallback = object : OnBackPressedCallback(true) {
-        override fun handleOnBackPressed() = toggleMenu()
+        override fun handleOnBackPressed() {
+            when {
+                vb.rlActionBar.isVisible -> hideMenuOverlay()
+                fullscreen -> currentEngine?.hideFullscreenView()
+                !controller.goBack() -> activity.finish()
+            }
+        }
     }
 
     /** Highest priority: leaves the direct navigation or the grab mode of the cursor */
@@ -1613,6 +1834,8 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
         add(videoMode.backCallback)
         add(vb.vCursorMenu.backCallback)
         add(cursorModesBackCallback)
+        add(searchBack)
+        add(controlsBack)
         //the choice of a stream over the fullscreen video: Back stays with the player of the page, whatever the mode of
         //the cursor (the video mode is off meanwhile, so the callback of the cursor modes may be on)
         add(videoChoiceBackCallback)
@@ -1627,6 +1850,7 @@ class TvShell(private val host: BrowserShell.Host) : BrowserShell, ActionBar.Cal
      * instead of giving the focus to the view [Config.barFocus] chooses
      */
     private fun showMenuOverlay(onShown: (() -> Unit)? = null) {
+        hideControls(false)
         //the bar covers the page: its search ends
         findInPage.close()
         vb.vActionBar.cancelEditing()

@@ -3,6 +3,7 @@ package com.phlox.tvwebbrowser.browser
 import android.util.Log
 import android.webkit.URLUtil
 import androidx.core.net.toUri
+import com.phlox.tvwebbrowser.caption.CaptionOrigins
 
 /**
  * Decides what to do with a url the page (or the app) is about to load.
@@ -44,13 +45,23 @@ object UrlRouter {
             return UrlRoute.BLOCK
         }
 
+        if (uri.scheme.equals("javascript", true) ||
+                uri.scheme.equals("data", true) || uri.scheme.equals("about", true) ||
+                uri.scheme.equals("blob", true)) {
+            Log.d(TAG, "route: browser scheme url: $url")
+            return UrlRoute.LOAD
+        }
+
+        if (!CaptionOrigins.isYouTubeNavigation(url)) {
+            Log.d(TAG, "YouTube-only route: blocked $url")
+            return UrlRoute.BLOCK
+        }
+
         if (needsLocalNetworkPermission(url)) {
             return UrlRoute.REQUEST_LOCAL_NETWORK_PERMISSION
         }
 
-        if (URLUtil.isNetworkUrl(url) || uri.scheme.equals("javascript", true) ||
-                uri.scheme.equals("data", true) || uri.scheme.equals("about", true) ||
-                uri.scheme.equals("blob", true)) {
+        if (URLUtil.isNetworkUrl(url)) {
             Log.d(TAG, "route: network url: $url")
             return UrlRoute.LOAD
         }

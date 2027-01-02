@@ -27,6 +27,17 @@
         android:outlineProvider="none"
         android:visibility="visible" />
 
+    <com.phlox.tvwebbrowser.activity.main.view.TvYouTubeControlsView
+        android:id="@+id/vYouTubeControls"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_alignParentTop="true"
+        android:layout_marginStart="@dimen/ds_space_screen_x"
+        android:layout_marginEnd="@dimen/ds_space_screen_x"
+        android:layout_marginTop="@dimen/ds_space_gutter"
+        android:elevation="18dp"
+        android:visibility="gone" />
+
     <RelativeLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
