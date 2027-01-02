@@ -123,15 +123,6 @@
         return "";
     }
 
-    function looksHungarianText(text) {
-        // Only used when neither YouTube's player API nor textTracks expose an active track language.
-        // ő/ű are unique to Hungarian; otherwise require at least 2 Hungarian accented chars in a phrase.
-        if (!text || text.length < 4) return false;
-        if (/[\u0151\u0171\u0150\u0170]/.test(text)) return true;
-        var matches = text.match(/[\u00e1\u00e9\u00ed\u00f3\u00f6\u00fa\u00fc\u00c1\u00c9\u00cd\u00d3\u00d6\u00da\u00dc]/g);
-        return !!matches && matches.length >= 2;
-    }
-
     function hungarianTrack(checkMenu, sampleText) {
         var video = getVideo();
         if (!video) return false;
@@ -141,14 +132,33 @@
             if (observedTracks && observedTracks.removeEventListener)
                 observedTracks.removeEventListener("change", invalidateTrack);
             observedTracks = tracks;
-            if (tracks && tracks.addEventListener) tracks.addEventListener("change", invalidateTrack);
+            if (tracks && tracks.addEventListener) {
+                tracks.addEventListener("change", function () {
+                    for (var t = 0; tracks && t < tracks.length; t++) {
+                        var track = tracks[t];
+                        if (track.mode === "showing" && track.language &&
+                            (!track.kind || /^(captions|subtitles)$/.test(track.kind)) &&
+                            !/^hu(?:n)?(?:-|$)/i.test(track.language)) {
+                            invalidateTrack();
+                            return;
+                        }
+                    }
+                });
+            }
         }
         if (huEvidence && (huEvidence.video !== video || huEvidence.src !== video.currentSrc ||
             huEvidence.url !== location.href || huEvidence.generation !== navigationGeneration ||
             huEvidence.doc !== documentId)) invalidateTrack();
         function remember(yes) {
+            var hadEvidence = !!huEvidence;
             huEvidence = yes ? {video:video, src:video.currentSrc, url:location.href,
                 generation:navigationGeneration, doc:documentId} : null;
+            if (!yes && hadEvidence) {
+                verified = false;
+                lastText = null;
+                lastRaw = null;
+                send("reset");
+            }
             return yes;
         }
         var apiLang = playerTrackLanguage(player);
@@ -161,17 +171,22 @@
                 return remember(/^hu(?:n)?(?:-|$)/i.test(tracks[i].language));
         }
         var label = player.querySelector(".ytp-subtitles-button[aria-pressed], button[aria-pressed][aria-label*=Captions i]");
-        if (label && label.getAttribute("aria-pressed") === "false") return remember(false);
         if (checkMenu || captionSelectionInProgress) {
-            var row = findClickableByText(["Subtitles/CC", "Subtitles", "Captions", "Feliratok", "Felirat"]);
-            if (row) {
-                var value = visibleTextOf(row).replace(/^(subtitles(?:\/cc)?|captions|feliratok|felirat)[\s:()]*/i, "");
-                if (value && !/^\d+$/.test(value))
-                    return remember(/^(?:.*(?:\u2192|>)\s*)?(Hungarian|Magyar)(?:$|\s|\()/i.test(value));
+            var rows = menuItems();
+            for (var r = 0; r < rows.length; r++) {
+                var row = rows[r];
+                var value = visibleTextOf(row);
+                if (/^(?:Hungarian|Magyar)(?:$|\s|\(|\/)/i.test(value) ||
+                    /(?:^|\s)(?:Hungarian|Magyar)(?:$|\s|\()/i.test(value)) {
+                    if (isSelectedControl(row)) return remember(true);
+                }
             }
         }
-        if (label && /(?:^|[:\s])(?:Hungarian|Magyar)(?:$|\s|\()/i.test(label.getAttribute("aria-label") || "")) return remember(true);
-        if (!huEvidence && looksHungarianText(sampleText)) return remember(true);
+        if (label) {
+            var labelText = label.getAttribute("aria-label") || "";
+            if (/(?:^|[:\s>)])(?:Hungarian|Magyar)(?:$|\s|\()/i.test(labelText) &&
+                label.getAttribute("aria-pressed") === "true") return remember(true);
+        }
         return !!huEvidence;
     }
 
@@ -284,6 +299,20 @@
         return normalize(element.getAttribute("aria-label") || element.textContent || "");
     }
 
+    function isSelectedControl(element) {
+        if (!element) return false;
+        var pressed = element.getAttribute("aria-pressed");
+        var checked = element.getAttribute("aria-checked");
+        var selected = element.getAttribute("aria-selected");
+        if (pressed === "true" || checked === "true" || selected === "true") return true;
+        if (element.classList &&
+            (element.classList.contains("selected") || element.classList.contains("active") ||
+             element.classList.contains("ytp-menuitem-selected"))) return true;
+        var icon = element.querySelector("[aria-label*=Selected i], [aria-label*=Kiv\u00e1lasztva i], " +
+            ".ytp-menuitem-toggle-checkbox, .ytp-menuitem-checkmark");
+        return !!icon;
+    }
+
     function visibleControl(el) {
         return !!el && !el.disabled && !el.hidden && el.getClientRects().length > 0 &&
             !el.closest('[aria-hidden="true"], [aria-disabled="true"]') &&
@@ -328,6 +357,16 @@
     function openCaptionSettings() {
         var root = playerRoot();
         if (root === document) return false;
+        var direct = root.querySelectorAll(
+            '.ytp-subtitles-button, .ytp-caption-button, [data-tooltip-target-id*="caption" i], ' +
+            'button[aria-label*="Captions" i], [role=button][aria-label*="Captions" i], ' +
+            'button[aria-label*="Felirat" i], [role=button][aria-label*="Felirat" i]'
+        );
+        var captionControl = Array.from(direct).find(visibleControl);
+        if (captionControl) {
+            if (captionControl.getAttribute("aria-expanded") === "true") return true;
+            return clickElement(captionControl);
+        }
         var settings = root.querySelectorAll(
             '.ytp-settings-button, .player-settings-icon, .player-settings-button, ' +
             'button[aria-label*="Settings" i], [role=button][aria-label*="Settings" i], ' +

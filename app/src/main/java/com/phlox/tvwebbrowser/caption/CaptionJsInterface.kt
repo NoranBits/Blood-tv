@@ -32,11 +32,34 @@ class CaptionJsInterface(
     val currentGeneration: Long get() = generation
     @Volatile private var statusSnapshot =
         CaptionStatusSnapshot("unknown", "Waiting for YouTube captions", 0)
+    @Volatile private var verifiedUrl: String? = null
 
     @JavascriptInterface
     fun reportCaptionStatus(status: String, detail: String, navigationGeneration: Long) {
         if (navigationGeneration != generation) return
-        if (statusSnapshot.status == "hu_verified" && status != "hu_verified") resetVisibleCaptions(navigationGeneration)
+        val url = currentUrl()
+        if (status == "hu_verified") {
+            verifiedUrl = url
+            statusSnapshot = CaptionStatusSnapshot(status, detail, navigationGeneration)
+            return
+        }
+        val actualLanguageChange = status == "unverified" &&
+            (detail.contains("Track changed", ignoreCase = true) ||
+                detail.contains("removed", ignoreCase = true) ||
+                detail.contains("language", ignoreCase = true))
+        if (statusSnapshot.status == "hu_verified" && !actualLanguageChange &&
+            (status == "unknown" || status == "unverified" || status == "translation_unavailable" ||
+                status == "captions_unavailable" || status == "selecting")) {
+            // Menu closure and temporary selection states must not erase positive caption-specific
+            // verification for this document/generation.
+            return
+        }
+        if (actualLanguageChange || status == "captions_unavailable") {
+            verifiedUrl = null
+            lastRawText = null
+            lastCueText = null
+            host.resetForSeek(0)
+        }
         statusSnapshot = CaptionStatusSnapshot(status, detail, navigationGeneration)
     }
 
@@ -63,6 +86,7 @@ class CaptionJsInterface(
             return
         }
         if (statusSnapshot.status != "hu_verified" || statusSnapshot.navigationGeneration != generation) return
+        if (verifiedUrl != null && verifiedUrl != url) return
         // Fast-path dedupe before running regex normalization.
         if (text == lastRawText) return
         lastRawText = text
@@ -106,6 +130,7 @@ class CaptionJsInterface(
     @JavascriptInterface
     fun navigationStarted(navigationGeneration: Long) {
         generation = navigationGeneration
+        verifiedUrl = null
         statusSnapshot = CaptionStatusSnapshot("unknown", "Waiting for YouTube captions", generation)
         lastRawText = null
         lastCueText = null
@@ -115,6 +140,7 @@ class CaptionJsInterface(
     @JavascriptInterface
     fun navigationFinished(navigationGeneration: Long) {
         generation = navigationGeneration
+        verifiedUrl = null
         statusSnapshot = CaptionStatusSnapshot("unknown", "Waiting for YouTube captions", generation)
         lastRawText = null
         lastCueText = null
