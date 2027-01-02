@@ -72,6 +72,8 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
     @Volatile private var speaking = false
     @Volatile private var activeText: String? = null
     @Volatile private var finalUtteranceId: String? = null
+    private data class RecentCue(val positionMs: Long, val text: String)
+    private val recentCueTexts = java.util.ArrayDeque<RecentCue>()
     @Volatile private var generation = 0L
 
     init {
@@ -197,6 +199,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
             generation++
             utteranceSpeakStartMs.clear()
             queue.clear()
+            recentCueTexts.clear()
             activeText = null
             finalUtteranceId = null
             engine?.stop()
@@ -214,6 +217,15 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
         applyAdaptiveSpeechRate(deduplicated.size + synchronized(queue) { utteranceSpeakStartMs.size })
         for (cue in deduplicated) {
             val text = CaptionProcessor.normalizeText(cue.text).take(240)
+            while (recentCueTexts.peekFirst()?.let { cue.startMs - it.positionMs > 60_000 } == true) {
+                recentCueTexts.removeFirst()
+            }
+            val duplicate = recentCueTexts.any {
+                it.text == text && kotlin.math.abs(it.positionMs - cue.startMs) < 8_000
+            }
+            if (duplicate) continue
+            recentCueTexts.addLast(RecentCue(cue.startMs, text))
+            while (recentCueTexts.size > 64) recentCueTexts.removeFirst()
             val chunks = CaptionProcessor.splitForSpeech(text).take(MAX_QUEUE)
             for (chunk in chunks) {
                 val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }

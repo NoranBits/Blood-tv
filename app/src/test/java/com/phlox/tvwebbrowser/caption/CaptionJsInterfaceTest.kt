@@ -175,5 +175,7 @@ class CaptionJsInterfaceTest {
         assertTrue(source.contains("TextToSpeech.QUEUE_ADD"))
         assertTrue(source.contains("applyAdaptiveSpeechRate"))
         assertTrue(source.contains("backlog >= 30"))
+        assertTrue(source.contains("recentCueTexts"))
+        assertTrue(source.contains("60_000"))
     }
 }
