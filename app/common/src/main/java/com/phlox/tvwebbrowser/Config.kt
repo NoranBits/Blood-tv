@@ -92,6 +92,10 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
         const val CHANNEL_DOWNLOADS_KEY = "channel_downloads"
         const val HISTORY_RETENTION_KEY = "history_retention"
         const val CLEAR_BROWSING_DATA_KEY = "clear_browsing_data"
+        const val CAPTION_TTS_ENABLED_KEY = "caption_tts_enabled"
+        const val CAPTION_ORIGINAL_VOLUME_KEY = "caption_original_volume"
+        const val CAPTION_TTS_VOLUME_KEY = "caption_tts_volume"
+        const val CAPTION_TTS_VOICE_KEY = "caption_tts_voice"
         /** The prefs of [credentialsPrefs] (the file `credentials.xml`), left out of backups (`backup_rules.xml`) */
         const val CREDENTIALS_PREFS_NAME = "credentials"
 
@@ -139,7 +143,7 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
             "https://www.startpage.com/osuggestions?q=[query]",
             //client=opensearch is the format of the answer, not the partner ID
             "https://api.qwant.com/api/suggest/?q=[query]&client=opensearch&lang=$SUGGEST_LANG", "")
-        const val HOME_PAGE_URL = "https://tvbro.phlox.dev/appcontent/home/"
+        const val HOME_PAGE_URL = "https://www.youtube.com/tv"
 
         /** The host of the address of a search engine (with "[query]") in lower case, null when it has none */
         fun searchEngineHost(url: String): String? = try {
@@ -636,6 +640,36 @@ class Config(val prefs: SharedPreferences, private val credentialsPrefs: SharedP
     /** How the settings show [downloadFolderUri], taken when it was chosen */
     val downloadFolderName: String?
         get() = prefs.getString(DOWNLOAD_FOLDER_NAME_KEY, null)
+
+    /** Bounded offline narration for captions. Anna is the explicit default Piper voice. */
+    var captionTtsEnabled: Boolean
+        get() = prefs.getBoolean(CAPTION_TTS_ENABLED_KEY, false)
+        set(value) {
+            prefs.edit().putBoolean(CAPTION_TTS_ENABLED_KEY, value).apply()
+        }
+
+    /** Per-utterance TTS volume, in percent. */
+    var captionOriginalVolume: Int
+        get() = prefs.getInt(CAPTION_ORIGINAL_VOLUME_KEY, 75).coerceIn(0, 100)
+        set(value) {
+            prefs.edit().putInt(CAPTION_ORIGINAL_VOLUME_KEY, value.coerceIn(0, 100)).apply()
+        }
+
+    var captionTtsVolume: Int
+        get() = prefs.getInt(CAPTION_TTS_VOLUME_KEY, 100).coerceIn(0, 100)
+        set(value) {
+            prefs.edit().putInt(CAPTION_TTS_VOLUME_KEY, value.coerceIn(0, 100)).apply()
+        }
+
+    /**
+     * Planned voice preference. "anna" is the only supported value until a separately installed
+     * Imre voice is added; this never replaces or expects replacement of the Anna APK.
+     */
+    var captionTtsVoice: String
+        get() = prefs.getString(CAPTION_TTS_VOICE_KEY, "anna")?.lowercase() ?: "anna"
+        set(value) {
+            prefs.edit().putString(CAPTION_TTS_VOICE_KEY, if (value.lowercase() == "imre") "imre" else "anna").apply()
+        }
 
     /** null [uri] goes back to the public Downloads directory */
     fun setDownloadFolder(uri: String?, name: String?) {

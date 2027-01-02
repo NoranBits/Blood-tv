@@ -1,0 +1,86 @@
+package com.phlox.tvwebbrowser.caption
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class CaptionJsInterfaceTest {
+    private class RecordingHost : CaptionBridgeHost {
+        val cues = mutableListOf<CaptionCue>()
+        val seeks = mutableListOf<Long>()
+        var pauses = 0
+
+        override fun setCaptionCues(cues: List<CaptionCue>) {
+            this.cues += cues
+        }
+
+        override fun resetForSeek(positionMs: Long) {
+            seeks += positionMs
+        }
+
+        override fun pause() {
+            pauses++
+        }
+    }
+
+    @Test
+    fun reportsHungarianCueTextPositionAndGeneration() {
+        val host = RecordingHost()
+        val bridge = CaptionJsInterface(host) { "https://www.youtube.com/watch?v=fixture" }
+
+        bridge.navigationStarted(7)
+        bridge.reportCaptionStatus("hu_verified", "Hungarian (hu)", 7)
+        bridge.reportVisibleCaption("  Üdvözöllek <b>a világban</b>  ", 12.25, true, 7)
+
+        assertEquals("hu_verified|Hungarian (hu)|7", bridge.captionStatus())
+        assertEquals(1, host.cues.size)
+        assertEquals("Üdvözöllek a világban", host.cues.single().text)
+        assertEquals(12250L, host.cues.single().startMs)
+        assertEquals(13750L, host.cues.single().endMs)
+        assertEquals(7L, host.cues.single().navigationGeneration)
+    }
+
+    @Test
+    fun deduplicatesTextAndRejectsStaleGeneration() {
+        val host = RecordingHost()
+        val bridge = CaptionJsInterface(host) { "https://www.youtube.com/watch?v=fixture" }
+
+        bridge.navigationStarted(3)
+        bridge.reportCaptionStatus("translation_selected", "Menu click only", 3)
+        bridge.reportVisibleCaption("Unverified", 1.0, true, 3)
+        assertTrue(host.cues.isEmpty())
+        bridge.reportCaptionStatus("hu_verified", "Hungarian", 3)
+        bridge.reportVisibleCaption("Magyar felirat", 5.0, true, 3)
+        bridge.reportVisibleCaption("Magyar felirat", 5.2, true, 3)
+        bridge.reportVisibleCaption("Régi felirat", 9.0, true, 2)
+
+        assertEquals(1, host.cues.size)
+        assertEquals("Magyar felirat", host.cues.single().text)
+    }
+
+    @Test
+    fun pauseAndSeekResetTheBridge() {
+        val host = RecordingHost()
+        val bridge = CaptionJsInterface(host) { "https://www.youtube.com/watch?v=fixture" }
+
+        bridge.navigationStarted(11)
+        bridge.reportVisibleCaption("Szöveg", 4.0, false, 11)
+        bridge.seekReset(40.5, 11)
+
+        assertEquals(1, host.pauses)
+        assertTrue(host.seeks.contains(40500L))
+    }
+
+    @Test
+    fun unavailableStatusIsPreservedForCurrentGeneration() {
+        val host = RecordingHost()
+        val bridge = CaptionJsInterface(host) { "https://example.com/" }
+
+        bridge.navigationStarted(8)
+        bridge.reportCaptionStatus("hu_verified", "Hungarian", 8)
+        bridge.navigationStarted(9)
+        assertEquals("unknown|Waiting for YouTube captions|9", bridge.captionStatus())
+        bridge.reportCaptionStatus("captions_unavailable", "No captions", 9)
+        assertEquals("captions_unavailable|No captions|9", bridge.captionStatus())
+    }
+}

@@ -1,4 +1,18 @@
 <resources>
+    <string name="youtube_launch">YouTube</string>
+    <string name="youtube_search">Search</string>
+    <string name="youtube_play_pause">Play / Pause</string>
+    <string name="youtube_fullscreen">Fullscreen</string>
+    <string name="youtube_refresh">Refresh</string>
+    <string name="youtube_auto_dub_off">Auto-Dub: Off</string>
+    <string name="youtube_auto_dub_on">Auto-Dub: On</string>
+    <string name="youtube_dubbing_status">Dubbing: Checking</string>
+    <string name="youtube_voice_anna">Voice: Anna</string>
+    <string name="youtube_voice_imre">Voice: Imre (soon)</string>
+    <string name="youtube_original_minus">Original -</string>
+    <string name="youtube_original_volume">Original: %1$d%%</string>
+    <string name="youtube_dub_minus">Dub -</string>
+    <string name="youtube_dub_volume">Dub: %1$d%%</string>
     <string name="app_name">TV Bro: TV Web Browser</string>
     <string name="app_name_short" translatable="false">TV Bro</string>
     <string name="error">Error</string>

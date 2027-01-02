@@ -1,0 +1,226 @@
+<?xml version="1.0" encoding="utf-8"?>
+<merge xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:parentTag="android.widget.LinearLayout"
+    tools:orientation="vertical">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/btnYouTube"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusRight="@+id/btnSearch"
+            android:text="@string/youtube_launch"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnSearch"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnYouTube"
+            android:nextFocusRight="@+id/btnPlayPause"
+            android:text="@string/youtube_search"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnPlayPause"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnSearch"
+            android:nextFocusRight="@+id/btnFullscreen"
+            android:text="@string/youtube_play_pause"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnFullscreen"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnPlayPause"
+            android:nextFocusRight="@+id/btnRefresh"
+            android:text="@string/youtube_fullscreen"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnRefresh"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnFullscreen"
+            android:nextFocusRight="@+id/btnAudio"
+            android:text="@string/youtube_refresh"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnAudio"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnRefresh"
+            android:text="@string/player_audio"
+            android:textColor="?attr/tbColorDsInk" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/audioPanel"
+        android:visibility="gone"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="@dimen/ds_space_gutter"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/btnDub"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="2"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusRight="@+id/btnVoiceAnna"
+            android:text="@string/youtube_auto_dub_off"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/tvDubStatus"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="3"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:text="@string/youtube_dubbing_status"
+            android:textColor="?attr/tbColorDsInkFaint"
+            android:singleLine="true"
+            android:ellipsize="end" />
+
+        <TextView
+            android:id="@+id/btnVoiceAnna"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1.5"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnDub"
+            android:nextFocusRight="@+id/btnOriginalMinus"
+            android:text="@string/youtube_voice_anna"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnVoiceImre"
+            android:visibility="gone"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1.5"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="false"
+            android:clickable="false"
+            android:enabled="false"
+            android:nextFocusLeft="@+id/btnVoiceAnna"
+            android:nextFocusRight="@+id/btnOriginalMinus"
+            android:text="@string/youtube_voice_imre"
+            android:textColor="?attr/tbColorDsInkFaint" />
+
+        <TextView
+            android:id="@+id/btnOriginalMinus"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnVoiceAnna"
+            android:nextFocusRight="@+id/btnOriginalPlus"
+            android:text="@string/youtube_original_minus"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnOriginalPlus"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1.5"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnOriginalMinus"
+            android:nextFocusRight="@+id/btnDubMinus"
+            android:text="@string/youtube_original_volume"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnDubMinus"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnOriginalPlus"
+            android:nextFocusRight="@+id/btnDubPlus"
+            android:text="@string/youtube_dub_minus"
+            android:textColor="?attr/tbColorDsInk" />
+
+        <TextView
+            android:id="@+id/btnDubPlus"
+            android:layout_width="0dp"
+            android:layout_height="@dimen/ds_size_chrome_control"
+            android:layout_weight="1.5"
+            android:layout_marginStart="@dimen/ds_space_gutter"
+            android:gravity="center"
+            android:background="@drawable/ds_control_bg"
+            android:focusable="true"
+            android:clickable="true"
+            android:nextFocusLeft="@+id/btnDubMinus"
+            android:text="@string/youtube_dub_volume"
+            android:textColor="?attr/tbColorDsInk" />
+    </LinearLayout>
+</merge>

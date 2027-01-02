@@ -20,6 +20,7 @@ import androidx.media3.common.PlaybackException
 import com.phlox.tvwebbrowser.activity.main.defaultCaption
 import com.phlox.tvwebbrowser.AppContext
 import com.phlox.tvwebbrowser.R
+import com.phlox.tvwebbrowser.TVBro
 import com.phlox.tvwebbrowser.profile.ProfilePolicy
 import com.phlox.tvwebbrowser.browser.StreamDownloads
 import com.phlox.tvwebbrowser.activity.main.PageVideoRowText
@@ -127,6 +128,7 @@ class PlayerScreenView @JvmOverloads constructor(
     /** Replaced when the playing one goes to the picture-in-picture window or comes back from it */
     private var player = NativePlayer(context)
     private var stateJob: Job? = null
+    private val config = AppContext.provideConfig()
     /**
      * The display follows the frame rate of the video while the setting is on (read when a video opens); the window is
      * the activity's, under the wrapper of the dark theme of the view

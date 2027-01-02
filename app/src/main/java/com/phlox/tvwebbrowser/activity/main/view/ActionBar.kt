@@ -508,6 +508,20 @@ class ActionBar @JvmOverloads constructor(
         vb.flUrl.requestFocus()
     }
 
+    /** Opens the address field for YouTube search from the TV control strip. */
+    fun startEditingAddress() {
+        vb.flUrl.requestFocus()
+        vb.flUrl.performClick()
+    }
+
+    /** TV-first layout: hides browser extras while keeping the address and minimal page controls. */
+    fun hideUnusedBrowserControls() {
+        vb.ibSite.visibility = View.GONE
+        vb.vVoiceSearchDivider.visibility = View.GONE
+        vb.ibVoiceSearch.visibility = View.GONE
+        vb.ibMore.visibility = View.GONE
+    }
+
     /**
      * The bar opened: the focus goes where [Config.barFocus] says, to the address when that view can not take it
      * (the layout or the profile has no such button)

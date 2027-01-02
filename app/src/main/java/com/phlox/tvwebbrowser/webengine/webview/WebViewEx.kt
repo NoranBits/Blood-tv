@@ -64,6 +64,8 @@ import com.phlox.tvwebbrowser.webengine.MediaState
 import com.phlox.tvwebbrowser.webengine.PageVideo
 import com.phlox.tvwebbrowser.webengine.PageVideoMatch
 import com.phlox.tvwebbrowser.R
+import com.phlox.tvwebbrowser.caption.CaptionJsInterface
+import com.phlox.tvwebbrowser.caption.CaptionOrigins
 import com.phlox.tvwebbrowser.utils.DPADNavigationEventsAdapter
 import com.phlox.tvwebbrowser.webengine.ErrorPageTemplate
 import com.phlox.tvwebbrowser.webengine.LoadErrorKind
@@ -93,6 +95,14 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
     private val profileSet = profile?.let { WebViewCompat.setProfile(this, it) }
     private var virtualCursorMode: Boolean = true
     private var genericInjects: String? = null
+    private var offlineCaptionsInject: String? = null
+    val captionTranslationStatus: String get() = captionJsInterface.captionStatus().substringBefore('|')
+    private var captionDocument = 0L
+    private var captionEvents = 0
+    private val captionJsInterface = CaptionJsInterface(
+        host = com.phlox.tvwebbrowser.TVBro.container.captionTts,
+        currentUrl = { currentOriginalUrl?.toString() },
+    )
     private var webChromeClient_: WebChromeClient
     private var fullscreenViewCallback: WebChromeClient.CustomViewCallback? = null
     private var pickFileCallback: ValueCallback<Array<Uri>>? = null
@@ -446,26 +456,11 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val currentPageUrl = currentOriginalUrl
-
-                if (currentPageUrl != null && currentPageUrl.toString().startsWith(Config.HOME_PAGE_URL,
-                        ignoreCase = true)) {
-                    HomePageHelper.shouldInterceptRequest(view, request)?.let {
-                        return it
-                    }
-                    if (request.url.toString().startsWith(Config.HOME_PAGE_URL)) {
-                        var relativePath = request.url.toString().substring(Config.HOME_PAGE_URL.length)
-                        if (relativePath.isEmpty() || relativePath == "/") {
-                            relativePath = "index.html"
-                        }
-                        val assetsPath = "pages/home/$relativePath"
-                        val response = HomePageHelper.getWebResourceResponseFromAssets(view.context, assetsPath)
-                        if (response != null) {
-                            Log.d(TAG, "shouldInterceptRequest url: ${request.url} -> $assetsPath")
-                            return response
-                        } else {
-                            Log.w(TAG, "shouldInterceptRequest url: ${request.url} -> not found in assets")
-                        }
-                        return response ?: super.shouldInterceptRequest(view, request)
+                val resourceScheme = request.url.scheme?.lowercase()
+                if (resourceScheme == "http" || resourceScheme == "https") {
+                    if (!CaptionOrigins.isYouTubeResource(request.url.toString())) {
+                        Log.d(TAG, "YouTube-only resource blocked: ${request.url}")
+                        return blockedResponse()
                     }
                 }
 
@@ -506,6 +501,9 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 super.onPageStarted(view, url, favicon)
                 Log.d(TAG, "onPageStarted url: $url")
+                captionDocument++
+                captionEvents = 0
+                captionJsInterface.navigationStarted(0)
                 if (pendingErrorPage?.url != url) pendingErrorPage = null
                 currentOriginalUrl = url.toUri()
                 requestPageUrl = currentOriginalUrl
@@ -525,6 +523,12 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
                 }
                 callback.onPageFinished(url)
                 evaluateJavascript(getGenericJSInjects(), null)
+                if (url != null && CaptionOrigins.isYouTube(url)) {
+                    val script = getOfflineCaptionsInject()
+                    evaluateJavascript("(function(documentId){ $script\n return !!window.TVBroCaptionPort; })($captionDocument)") {
+                        Log.d(TAG, "caption injection doc=$captionDocument result=$it")
+                    }
+                }
                 mediaControls.onPageFinished()
                 elementHiding.onPageFinished()
                 pageZoom.onPageFinished()
@@ -649,6 +653,45 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
         }
 
         addJavascriptInterface(jsInterface, "TVBro")
+        // Register before the first load. Only the HTTPS YouTube main frame may send cues.
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(this, "TVBroCaptionPort", setOf(
+                "https://youtube.com", "https://*.youtube.com", "https://youtu.be", "https://*.youtu.be"
+            )) { _, message, origin, mainFrame, reply ->
+                if (!mainFrame || !CaptionOrigins.isYouTube(origin.toString()) ||
+                    !CaptionOrigins.isYouTube(currentOriginalUrl?.toString())) return@addWebMessageListener
+                val raw = runCatching { message.data }.getOrNull() ?: return@addWebMessageListener
+                if (raw.length > 4096) return@addWebMessageListener
+                val data = runCatching { org.json.JSONArray(raw) }.getOrNull() ?: return@addWebMessageListener
+                val doc = data.optLong(0, -1)
+                val gen = data.optLong(1, -1)
+                val kind = data.optString(2)
+                val valid = doc == captionDocument && gen >= 0 &&
+                    ((kind == "hello" && captionJsInterface.currentGeneration == 0L) || gen == captionJsInterface.currentGeneration ||
+                        (kind == "nav" && gen > captionJsInterface.currentGeneration))
+                if (++captionEvents <= 16 || captionEvents % 100 == 0) {
+                    Log.d(TAG, "caption event=$captionEvents valid=$valid gen=$gen nodes=${data.optInt(6, -1)}")
+                }
+                if (!valid) return@addWebMessageListener
+                when (kind) {
+                    "hello" -> {
+                        Log.i(TAG, "caption handshake doc=$doc")
+                        reply.postMessage(doc.toString())
+                    }
+                    "nav" -> captionJsInterface.navigationStarted(gen)
+                    "reset" -> captionJsInterface.resetVisibleCaptions(gen)
+                    "seek" -> captionJsInterface.seekReset(data.optDouble(3, 0.0), gen)
+                    "status" -> {
+                        Log.i(TAG, "caption status=${data.optString(3)} detail=${data.optString(4)} gen=$gen")
+                        captionJsInterface.reportCaptionStatus(data.optString(3), data.optString(4), gen)
+                    }
+                    "cue" -> captionJsInterface.reportVisibleCaption(data.optString(3),
+                        data.optDouble(4, 0.0), data.optBoolean(5), gen)
+                }
+            }
+        } else {
+            Log.w(TAG, "Caption port unavailable: WebView lacks WEB_MESSAGE_LISTENER")
+        }
     }
 
     override fun restoreState(inState: Bundle): WebBackForwardList? {
@@ -799,6 +842,15 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
             genericInjects = injects
         }
         return injects
+    }
+
+    private fun getOfflineCaptionsInject(): String {
+        var inject = offlineCaptionsInject
+        if (inject == null) {
+            inject = context.assets.open("offline_captions.js").bufferedReader().use { it.readText() }
+            offlineCaptionsInject = inject
+        }
+        return inject
     }
 
     fun renderThumbnail(bitmap: Bitmap?): Bitmap? {
