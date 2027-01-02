@@ -173,9 +173,10 @@ class CaptionJsInterfaceTest {
         assertTrue(source.contains("CaptionProcessor.deduplicate(cues)"))
         assertTrue(source.contains("TextToSpeech.QUEUE_FLUSH"))
         assertTrue(source.contains("TextToSpeech.QUEUE_ADD"))
-        assertTrue(source.contains("applyAdaptiveSpeechRate"))
+        assertTrue(source.contains("engine?.setSpeechRate(1.0f)"))
         assertTrue(source.contains("backlog >= 30"))
-        assertTrue(source.contains("2.00f"))
+        assertTrue(source.contains("1.75f"))
+        assertTrue(source.contains("utteranceSpeakStartMs.isEmpty()"))
         assertTrue(source.contains("recentCueTexts"))
         assertTrue(source.contains("60_000"))
     }

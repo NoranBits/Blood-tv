@@ -153,8 +153,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                         if (interrupted) {
                             queue.clear()
                             finalUtteranceId = null
-                            utteranceSpeakStartMs.clear()
-                            true
+                            utteranceSpeakStartMs.isEmpty()
                         } else {
                             utteranceSpeakStartMs.isEmpty()
                         }
@@ -325,14 +324,15 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                 onOriginalMix?.invoke(null)
             }
         }
+
     }
 
     private fun applyAdaptiveSpeechRate(backlog: Int) {
         val rate = when {
-            backlog >= 30 -> 2.00f
-            backlog >= 15 -> 1.80f
-            backlog >= 8 -> 1.55f
-            else -> 1.10f
+            backlog >= 30 -> 1.75f
+            backlog >= 15 -> 1.55f
+            backlog >= 8 -> 1.25f
+            else -> 1.0f
         }
         engine?.setSpeechRate(rate)
     }
@@ -383,7 +383,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
             initSucceeded && match != null && tts.setVoice(match) == TextToSpeech.SUCCESS &&
                 tts.voice?.let { it.name == match.name && isHungarianLocale(it.locale) && !it.isNetworkConnectionRequired } == true
         }.getOrDefault(false)
-        if (selected) applyAdaptiveSpeechRate(0)
+        if (selected) engine?.setSpeechRate(1.0f)
         ready = selected
         voiceUnavailable = !selected
         Log.i(TAG, "Offline Hungarian voice verified=$selected candidates=${local.size}")
