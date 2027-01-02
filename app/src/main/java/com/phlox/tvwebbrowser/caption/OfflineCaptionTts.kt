@@ -132,6 +132,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                             false
                         }
                     }
+                    applyAdaptiveSpeechRate(synchronized(queue) { utteranceSpeakStartMs.size })
                     if (isLast) restoreMusicVolume()
                 }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
@@ -149,6 +150,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                             utteranceSpeakStartMs.isEmpty()
                         }
                     }
+                    applyAdaptiveSpeechRate(synchronized(queue) { utteranceSpeakStartMs.size })
                     if (isLast) restoreMusicVolume()
                 }
                 override fun onError(utteranceId: String?) {
@@ -209,6 +211,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
     override fun setCaptionCues(cues: List<CaptionCue>) {
         if (!enabled || !ready) return
         val deduplicated = CaptionProcessor.deduplicate(cues)
+        applyAdaptiveSpeechRate(deduplicated.size + synchronized(queue) { utteranceSpeakStartMs.size })
         for (cue in deduplicated) {
             val text = CaptionProcessor.normalizeText(cue.text).take(240)
             val chunks = CaptionProcessor.splitForSpeech(text).take(MAX_QUEUE)
@@ -293,6 +296,16 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
         }
     }
 
+    private fun applyAdaptiveSpeechRate(backlog: Int) {
+        val rate = when {
+            backlog >= 30 -> 1.70f
+            backlog >= 15 -> 1.55f
+            backlog >= 8 -> 1.35f
+            else -> 1.15f
+        }
+        engine?.setSpeechRate(rate)
+    }
+
     private fun speakNext() {
         val text = synchronized(queue) {
             if (!enabled || !ready || speaking) return
@@ -339,6 +352,7 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
             initSucceeded && match != null && tts.setVoice(match) == TextToSpeech.SUCCESS &&
                 tts.voice?.let { it.name == match.name && isHungarianLocale(it.locale) && !it.isNetworkConnectionRequired } == true
         }.getOrDefault(false)
+        if (selected) applyAdaptiveSpeechRate(0)
         ready = selected
         voiceUnavailable = !selected
         Log.i(TAG, "Offline Hungarian voice verified=$selected candidates=${local.size}")
