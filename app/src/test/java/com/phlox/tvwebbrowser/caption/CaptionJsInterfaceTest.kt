@@ -128,4 +128,13 @@ class CaptionJsInterfaceTest {
         assertTrue(script.contains("aria-pressed") && script.contains("aria-checked"))
         assertTrue(!script.contains("looksHungarianText"))
     }
+
+    @Test
+    fun ttsHandlesNormalAndInterruptedUtteranceStops() {
+        val source = java.io.File("src/main/java/com/phlox/tvwebbrowser/caption/OfflineCaptionTts.kt")
+            .readText()
+        assertTrue(source.contains("override fun onStop(utteranceId: String?, interrupted: Boolean)"))
+        assertTrue(source.contains("if (interrupted)"))
+        assertTrue(source.contains("mainHandler.post(::speakNext)"))
+    }
 }

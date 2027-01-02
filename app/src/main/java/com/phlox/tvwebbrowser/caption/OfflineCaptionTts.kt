@@ -128,6 +128,21 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                     }
                     if (hasMore) mainHandler.post(::speakNext) else restoreMusicVolume()
                 }
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    utteranceId?.let { utteranceSpeakStartMs.remove(it) }
+                    if (traceSpeech()) Log.d(TAG, "utterance stop id=$utteranceId interrupted=$interrupted")
+                    val hasMore = synchronized(queue) {
+                        speaking = false
+                        activeText = null
+                        if (interrupted) {
+                            queue.clear()
+                            false
+                        } else {
+                            queue.isNotEmpty()
+                        }
+                    }
+                    if (hasMore) mainHandler.post(::speakNext) else restoreMusicVolume()
+                }
                 override fun onError(utteranceId: String?) {
                     utteranceId?.let { utteranceSpeakStartMs.remove(it) } ?: return
                     ready = false
