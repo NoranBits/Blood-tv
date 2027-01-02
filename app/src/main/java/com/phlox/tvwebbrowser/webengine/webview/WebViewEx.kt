@@ -687,10 +687,6 @@ open class WebViewEx(context: Context, val callback: Callback, val jsInterface: 
                     }
                     "cue" -> captionJsInterface.reportVisibleCaption(data.optString(3),
                         data.optDouble(4, 0.0), data.optBoolean(5), gen)
-                    "batch" -> {
-                        captionJsInterface.reportCaptionStatus("hu_verified", "Hungarian full transcript", gen)
-                        captionJsInterface.reportCaptionBatch(data.optString(3), gen)
-                    }
                 }
             }
         } else {

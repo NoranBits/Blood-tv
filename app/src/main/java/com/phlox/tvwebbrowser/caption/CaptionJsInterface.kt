@@ -3,7 +3,6 @@ package com.phlox.tvwebbrowser.caption
 import android.webkit.JavascriptInterface
 import android.os.Handler
 import android.os.Looper
-import org.json.JSONArray
 
 /** Native owner of the YouTube visible-caption and TTS bridge. */
 class CaptionJsInterface(
@@ -120,6 +119,9 @@ class CaptionJsInterface(
         if (normalized.isEmpty() || normalized == lastCueText) return
         val positionMs = (positionSeconds * 1000).toLong().coerceAtLeast(0)
         if (normalized == pendingCueText) return
+        if (pendingCueText != null) {
+            if (pendingCueText!!.startsWith(normalized)) return
+        }
 
         pendingCueRunnable?.let(cueHandler::removeCallbacks)
         pendingCueText = normalized
@@ -145,28 +147,6 @@ class CaptionJsInterface(
         cueHandler.postDelayed(runnable, 650)
     }
 
-    @JavascriptInterface
-    fun reportCaptionBatch(batchJson: String, navigationGeneration: Long) {
-        if (navigationGeneration != generation) return
-        val url = currentUrl() ?: return
-        if (!CaptionOrigins.isYouTube(url)) return
-        if (statusSnapshot.status != "hu_verified" || statusSnapshot.navigationGeneration != generation) return
-        val batch = runCatching { JSONArray(batchJson) }.getOrNull() ?: return
-        val cues = ArrayList<CaptionCue>(batch.length().coerceAtMost(5000))
-        for (i in 0 until batch.length()) {
-            val row = batch.optJSONArray(i) ?: continue
-            val startMs = row.optLong(0, 0).coerceAtLeast(0)
-            val endMs = row.optLong(1, startMs).coerceAtLeast(startMs)
-            val text = row.optString(2)
-                .replace(TAG_REGEX, " ")
-                .replace(CTRL_REGEX, " ")
-                .replace(SPACE_REGEX, " ")
-                .trim()
-                .take(240)
-            if (text.isNotEmpty()) cues += CaptionCue(startMs, endMs, text, navigationGeneration)
-        }
-        if (cues.isNotEmpty()) host.setCaptionCues(cues)
-    }
 
     @JavascriptInterface
     fun resetVisibleCaptions(navigationGeneration: Long) {

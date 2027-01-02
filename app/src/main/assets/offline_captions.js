@@ -190,74 +190,6 @@
         return !!huEvidence;
     }
 
-    var fullTranscriptAttempt = null;
-    function hungarianTranscriptUrl() {
-        var response = window.ytInitialPlayerResponse;
-        if (!response && window.ytplayer && window.ytplayer.config &&
-            window.ytplayer.config.args && window.ytplayer.config.args.raw_player_response) {
-            try { response = JSON.parse(window.ytplayer.config.args.raw_player_response); } catch (_) {}
-        }
-        var tracks = response && response.captions &&
-            response.captions.playerCaptionsTracklistRenderer &&
-            response.captions.playerCaptionsTracklistRenderer.captionTracks;
-        if (!tracks || !tracks.length) return null;
-        for (var i = 0; i < tracks.length; i++) {
-            var track = tracks[i];
-            var languageCode = String(track.languageCode || "");
-            if (/^hu(?:n)?(?:-|$)/i.test(languageCode) && track.baseUrl) return track.baseUrl;
-        }
-        for (var j = 0; j < tracks.length; j++) {
-            var candidate = tracks[j];
-            var translations = candidate.translationLanguages || [];
-            for (var k = 0; k < translations.length; k++) {
-                if (/^hu(?:n)?(?:-|$)/i.test(String(translations[k].languageCode || "")) && candidate.baseUrl) {
-                    var sep = candidate.baseUrl.indexOf("?") >= 0 ? "&" : "?";
-                    return candidate.baseUrl + sep + "tlang=hu&fmt=vtt";
-                }
-            }
-        }
-        return null;
-    }
-
-    function parseVttTime(value) {
-        var parts = String(value || "").trim().split(":");
-        var seconds = 0;
-        for (var i = 0; i < parts.length; i++) seconds = seconds * 60 + parseFloat(parts[i].replace(",", "."));
-        return isFinite(seconds) ? Math.round(seconds * 1000) : 0;
-    }
-
-    function fetchFullHungarianTranscript() {
-        if (!connected || navigating || !playing()) return;
-        var key = location.href + "|" + navigationGeneration;
-        if (fullTranscriptAttempt === key) return;
-        fullTranscriptAttempt = key;
-        var url = hungarianTranscriptUrl();
-        if (!url) return;
-        fetch(url, {credentials:"include"}).then(function (response) {
-            if (!response.ok) throw new Error("caption track fetch failed");
-            return response.text();
-        }).then(function (text) {
-            if (location.href + "|" + navigationGeneration !== key) return;
-            var cues = [];
-            var blocks = String(text || "").replace(/\r/g, "").split(/\n\n+/);
-            for (var i = 0; i < blocks.length && cues.length < 5000; i++) {
-                var lines = blocks[i].split("\n");
-                var timing = lines.find(function (line) { return line.indexOf(" --> ") >= 0; });
-                if (!timing) continue;
-                var parts = timing.split(" --> ");
-                var start = parseVttTime(parts[0].split(" ")[0]);
-                var end = parseVttTime(parts[1].split(" ")[0]);
-                var textLines = lines.slice(lines.indexOf(timing) + 1);
-                var cueText = normalize(textLines.join(" "));
-                if (cueText) cues.push([start, end, cueText]);
-            }
-            if (!cues.length) return;
-            if (!send("status", "hu_verified", "Hungarian full transcript")) return;
-            send("batch", JSON.stringify(cues));
-        }).catch(function () {
-            fullTranscriptAttempt = null;
-        });
-    }
 
     function visibleText() {
         var container = getCaptionContainer();
@@ -539,7 +471,6 @@
         if (navigationGeneration) send("nav");
         scheduleReport();
         setTimeout(selectHungarianTranslation, 900);
-        setTimeout(fetchFullHungarianTranscript, 1800);
     };
     send("hello");
     observeCaptions();

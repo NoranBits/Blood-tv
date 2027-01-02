@@ -131,35 +131,44 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
                     if (traceSpeech()) {
                         Log.d(TAG, "utterance done id=$utteranceId total=${SystemClock.elapsedRealtime() - started}ms dropped=${droppedCount.get()}")
                     }
-                    val isLast = synchronized(queue) {
-                        if (utteranceSpeakStartMs.isEmpty()) {
-                            speaking = false
-                            activeText = null
-                            finalUtteranceId = null
-                            true
-                        } else {
-                            false
-                        }
+                    val hasMore = synchronized(queue) {
+                        speaking = false
+                        activeText = null
+                        finalUtteranceId = null
+                        queue.isNotEmpty()
                     }
-                    applyAdaptiveSpeechRate(synchronized(queue) { utteranceSpeakStartMs.size })
-                    if (isLast) restoreMusicVolume()
+                    if (hasMore) mainHandler.post(::speakNext) else restoreMusicVolume()
                 }
                 override fun onStop(utteranceId: String?, interrupted: Boolean) {
                     utteranceId?.let { utteranceSpeakStartMs.remove(it) }
                     if (traceSpeech()) Log.d(TAG, "utterance stop id=$utteranceId interrupted=$interrupted")
                     val isLast = synchronized(queue) {
-                        speaking = false
-                        activeText = null
                         if (interrupted) {
-                            queue.clear()
-                            finalUtteranceId = null
-                            utteranceSpeakStartMs.isEmpty()
+                            val empty = utteranceSpeakStartMs.isEmpty()
+                            if (empty) {
+                                speaking = false
+                                activeText = null
+                                finalUtteranceId = null
+                            } else {
+                                speaking = true
+                            }
+                            empty && queue.isNotEmpty().not()
                         } else {
-                            utteranceSpeakStartMs.isEmpty()
+                            val empty = utteranceSpeakStartMs.isEmpty()
+                            if (empty) {
+                                speaking = false
+                                activeText = null
+                                finalUtteranceId = null
+                            }
+                            empty && queue.isNotEmpty().not()
                         }
                     }
-                    applyAdaptiveSpeechRate(synchronized(queue) { utteranceSpeakStartMs.size })
-                    if (isLast) restoreMusicVolume()
+                    if (isLast) {
+                        restoreMusicVolume()
+                    } else {
+                        val hasMore = synchronized(queue) { queue.isNotEmpty() }
+                        if (hasMore) mainHandler.post(::speakNext)
+                    }
                 }
                 override fun onError(utteranceId: String?) {
                     utteranceId?.let { utteranceSpeakStartMs.remove(it) } ?: return
@@ -220,7 +229,8 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
     override fun setCaptionCues(cues: List<CaptionCue>) {
         if (!enabled || !ready) return
         val deduplicated = CaptionProcessor.deduplicate(cues)
-        applyAdaptiveSpeechRate(deduplicated.size + synchronized(queue) { utteranceSpeakStartMs.size })
+        val now = SystemClock.elapsedRealtime()
+        val shouldStart = synchronized(queue) {
         for (cue in deduplicated) {
             val text = CaptionProcessor.normalizeText(cue.text).take(240)
             while (recentCueTexts.peekFirst()?.let { cue.startMs - it.positionMs > 60_000 } == true) {
@@ -234,33 +244,18 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
             while (recentCueTexts.size > 64) recentCueTexts.removeFirst()
             val chunks = CaptionProcessor.splitForSpeech(text).take(MAX_QUEUE)
             for (chunk in chunks) {
-                val params = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, volume) }
-                val id = "tvbro-caption-${++utterance}"
-                utteranceSpeakStartMs[id] = SystemClock.elapsedRealtime()
-                val mode = synchronized(queue) {
-                    val nextMode = if (!speaking) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
-                    speaking = true
-                    activeText = chunk
-                    nextMode
+                if (chunk == activeText) continue
+                if (queue.any { it.text == chunk && it.generation == generation }) continue
+                if (queue.size >= MAX_QUEUE) {
+                    queue.removeFirst()
+                    droppedCount.incrementAndGet()
                 }
-                val result = runCatching { engine?.speak(chunk, mode, params, id) }.getOrNull()
-                if (traceSpeech() || result != TextToSpeech.SUCCESS) {
-                    Log.d(TAG, "batch cue id=$id result=$result len=${chunk.length}")
-                }
-                if (result != TextToSpeech.SUCCESS) {
-                    utteranceSpeakStartMs.remove(id)
-                    ready = false
-                    voiceUnavailable = true
-                    synchronized(queue) {
-                        utteranceSpeakStartMs.clear()
-                        activeText = null
-                        speaking = false
-                    }
-                    restoreMusicVolume()
-                    return
-                }
+                queue.addLast(Utterance(chunk, generation, now))
             }
         }
+            !speaking && queue.isNotEmpty()
+        }
+        if (shouldStart) mainHandler.post(::speakNext)
     }
 
     override fun resetForSeek(positionMs: Long) {
@@ -327,16 +322,6 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
 
     }
 
-    private fun applyAdaptiveSpeechRate(backlog: Int) {
-        val rate = when {
-            backlog >= 30 -> 1.75f
-            backlog >= 15 -> 1.55f
-            backlog >= 8 -> 1.25f
-            else -> 1.0f
-        }
-        engine?.setSpeechRate(rate)
-    }
-
     private fun speakNext() {
         val text = synchronized(queue) {
             if (!enabled || !ready || speaking) return
@@ -383,8 +368,8 @@ class OfflineCaptionTts(context: Context) : TextToSpeech.OnInitListener, Caption
             initSucceeded && match != null && tts.setVoice(match) == TextToSpeech.SUCCESS &&
                 tts.voice?.let { it.name == match.name && isHungarianLocale(it.locale) && !it.isNetworkConnectionRequired } == true
         }.getOrDefault(false)
-        if (selected) engine?.setSpeechRate(1.0f)
         ready = selected
+        if (selected) engine?.setSpeechRate(1.20f)
         voiceUnavailable = !selected
         Log.i(TAG, "Offline Hungarian voice verified=$selected candidates=${local.size}")
     }
