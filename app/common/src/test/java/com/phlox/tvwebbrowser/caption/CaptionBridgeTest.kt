@@ -76,4 +76,16 @@ class CaptionBridgeTest {
 
         assertEquals(listOf("Első felirat", "Első felirat", "Első felirat"), spoken)
     }
+
+    @Test
+    fun longCaptionSplitsAtSentenceOrWordBoundary() {
+        val chunks = CaptionProcessor.splitForSpeech(
+            "Ez egy hosszabb magyar felirat. A folytatása új mondatként kerül kimondásra.",
+            maxChunkChars = 36
+        )
+
+        assertTrue(chunks.size >= 2)
+        assertTrue(chunks.all { it.length <= 36 })
+        assertEquals("Ez egy hosszabb magyar felirat.", chunks.first())
+    }
 }

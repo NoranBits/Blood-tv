@@ -23,4 +23,29 @@ object CaptionProcessor {
         }
         return result
     }
+
+    fun splitForSpeech(text: String, maxChunkChars: Int = 110): List<String> {
+        val normalized = normalizeText(text)
+        if (normalized.isEmpty()) return emptyList()
+        val limit = maxChunkChars.coerceAtLeast(40)
+        if (normalized.length <= limit) return listOf(normalized)
+
+        val chunks = ArrayList<String>()
+        var remaining = normalized
+        while (remaining.length > limit) {
+            var cut = -1
+            val sentenceEnd = Regex("""[.!?;]\s""").findAll(remaining.substring(0, limit)).lastOrNull()?.range?.last
+            if (sentenceEnd != null && sentenceEnd >= 20) {
+                cut = sentenceEnd + 1
+            } else {
+                cut = remaining.lastIndexOf(' ', limit)
+                if (cut < 20) cut = limit
+            }
+            val chunk = remaining.substring(0, cut).trim()
+            if (chunk.isNotEmpty()) chunks += chunk
+            remaining = remaining.substring(cut).trimStart()
+        }
+        if (remaining.isNotEmpty()) chunks += remaining
+        return chunks
+    }
 }

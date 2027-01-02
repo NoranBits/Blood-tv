@@ -136,5 +136,8 @@ class CaptionJsInterfaceTest {
         assertTrue(source.contains("override fun onStop(utteranceId: String?, interrupted: Boolean)"))
         assertTrue(source.contains("if (interrupted)"))
         assertTrue(source.contains("mainHandler.post(::speakNext)"))
+        assertTrue(source.contains("CaptionProcessor.deduplicate(cues).lastOrNull()"))
+        assertTrue(source.contains("TextToSpeech.QUEUE_FLUSH"))
+        assertTrue(source.contains("TextToSpeech.QUEUE_ADD"))
     }
 }
