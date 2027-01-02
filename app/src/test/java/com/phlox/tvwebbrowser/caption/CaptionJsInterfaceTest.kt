@@ -139,6 +139,20 @@ class CaptionJsInterfaceTest {
     }
 
     @Test
+    fun fullHungarianTranscriptBatchPreservesEveryCue() {
+        val host = RecordingHost()
+        val bridge = CaptionJsInterface(host) { "https://www.youtube.com/watch?v=fixture" }
+
+        bridge.navigationStarted(25)
+        bridge.reportCaptionStatus("hu_verified", "Hungarian full transcript", 25)
+        bridge.reportCaptionBatch("[[0,1000,\"Első mondat\"],[1000,2000,\"Második mondat\"]]", 25)
+
+        assertEquals(2, host.cues.size)
+        assertEquals("Első mondat", host.cues[0].text)
+        assertEquals("Második mondat", host.cues[1].text)
+    }
+
+    @Test
     fun mobileCaptionScriptUsesExplicitMenuSelectionAndNoTextGuess() {
         val script = RuntimeEnvironment.getApplication().assets
             .open("offline_captions.js").bufferedReader().use { it.readText() }
@@ -156,9 +170,8 @@ class CaptionJsInterfaceTest {
             .readText()
         assertTrue(source.contains("override fun onStop(utteranceId: String?, interrupted: Boolean)"))
         assertTrue(source.contains("if (interrupted)"))
-        assertTrue(source.contains("mainHandler.post(::speakNext)"))
-        assertTrue(source.contains("CaptionProcessor.deduplicate(cues).lastOrNull()"))
-        assertTrue(source.contains("queue.clear()"))
-        assertTrue(source.contains("queue.addLast(Utterance(chunk"))
+        assertTrue(source.contains("CaptionProcessor.deduplicate(cues)"))
+        assertTrue(source.contains("TextToSpeech.QUEUE_FLUSH"))
+        assertTrue(source.contains("TextToSpeech.QUEUE_ADD"))
     }
 }
